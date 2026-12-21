@@ -1,0 +1,212 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private owner-scoped profile for a signed-in KARIZMA FF CHECKER user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google Sign-in.",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Private user email address (strictly owner-only).",
+          "maxLength": 254
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional profile avatar URL.",
+          "maxLength": 500
+        },
+        "preferredLang": {
+          "type": "string",
+          "enum": ["en", "ar"],
+          "description": "Preferred interface language.",
+          "maxLength": 2
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "email", "photoURL", "preferredLang", "createdAt", "updatedAt"]
+    },
+    "AccountCheck": {
+      "title": "AccountCheck",
+      "description": "Historical record of a verified Free Fire account lookup performed by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who ran the lookup.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerUid": {
+          "type": "string",
+          "description": "Numeric Free Fire player UID.",
+          "minLength": 5,
+          "maxLength": 15,
+          "pattern": "^[0-9]{5,15}$"
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Verified player nickname from provider.",
+          "maxLength": 100
+        },
+        "level": {
+          "type": "integer",
+          "description": "Verified player level from provider (0 if omitted)."
+        },
+        "region": {
+          "type": "string",
+          "description": "Verified server region code.",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9_]{1,16}$"
+        },
+        "createAtUnix": {
+          "type": "integer",
+          "description": "Verified account creation Unix epoch timestamp in seconds (0 if unavailable)."
+        },
+        "creationDateAvailable": {
+          "type": "boolean",
+          "description": "Whether the upstream provider returned a verified creation timestamp."
+        },
+        "providerName": {
+          "type": "string",
+          "description": "Name of the API provider that supplied the record.",
+          "maxLength": 64
+        },
+        "checkedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the check was saved."
+        }
+      },
+      "required": [
+        "ownerId",
+        "playerUid",
+        "nickname",
+        "level",
+        "region",
+        "createAtUnix",
+        "creationDateAvailable",
+        "providerName",
+        "checkedAt"
+      ]
+    },
+    "SavedAccount": {
+      "title": "SavedAccount",
+      "description": "A bookmarked Free Fire account pinned by a signed-in user with optional personal note.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the bookmark owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerUid": {
+          "type": "string",
+          "description": "Numeric Free Fire player UID matching the document ID.",
+          "minLength": 5,
+          "maxLength": 15,
+          "pattern": "^[0-9]{5,15}$"
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Verified player nickname.",
+          "maxLength": 100
+        },
+        "level": {
+          "type": "integer",
+          "description": "Verified account level."
+        },
+        "region": {
+          "type": "string",
+          "description": "Verified server region code.",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9_]{1,16}$"
+        },
+        "createAtUnix": {
+          "type": "integer",
+          "description": "Verified creation Unix epoch timestamp in seconds (0 if unavailable)."
+        },
+        "creationDateAvailable": {
+          "type": "boolean",
+          "description": "Whether the creation date was verified by the provider."
+        },
+        "providerName": {
+          "type": "string",
+          "description": "Provider identifier that returned this account.",
+          "maxLength": 64
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional user note for this saved account.",
+          "maxLength": 200
+        },
+        "savedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when bookmarked."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "playerUid",
+        "nickname",
+        "level",
+        "region",
+        "createAtUnix",
+        "creationDateAvailable",
+        "providerName",
+        "note",
+        "savedAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Owner-only private user profile storing display metadata, language preference, and Google email."
+    },
+    "/users/{userId}/checks/{checkId}": {
+      "schema": {
+        "$ref": "#/entities/AccountCheck"
+      },
+      "description": "Owner-only lookup history subcollection storing verified Free Fire account checks."
+    },
+    "/users/{userId}/savedAccounts/{playerUid}": {
+      "schema": {
+        "$ref": "#/entities/SavedAccount"
+      },
+      "description": "Owner-only bookmarked Free Fire accounts keyed by numeric player UID."
+    }
+  }
+}

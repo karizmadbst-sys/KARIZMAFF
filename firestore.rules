@@ -1,0 +1,154 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPlayerUid(uid) {
+      return uid is string && uid.size() >= 5 && uid.size() <= 15 && uid.matches('^[0-9]{5,15}$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.email is string && data.email.size() <= 254
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.preferredLang is string && data.preferredLang in ['en', 'ar']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAccountCheck(data, userId) {
+      return data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId == userId
+        && data.playerUid is string && isValidPlayerUid(data.playerUid)
+        && data.nickname is string && data.nickname.size() <= 100
+        && data.level is int && data.level >= 0 && data.level <= 200
+        && data.region is string && data.region.size() >= 1 && data.region.size() <= 16 && data.region.matches('^[A-Z0-9_]{1,16}$')
+        && data.createAtUnix is int && data.createAtUnix >= 0 && data.createAtUnix <= 2147483647
+        && data.creationDateAvailable is bool
+        && ((data.creationDateAvailable == false && data.createAtUnix == 0) || (data.creationDateAvailable == true && data.createAtUnix >= 1501545600))
+        && data.providerName is string && data.providerName.size() >= 1 && data.providerName.size() <= 64
+        && data.checkedAt is timestamp;
+    }
+
+    function isValidSavedAccount(data, userId, docPlayerUid) {
+      return data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId == userId
+        && data.playerUid is string && isValidPlayerUid(data.playerUid)
+        && data.playerUid == docPlayerUid
+        && data.nickname is string && data.nickname.size() <= 100
+        && data.level is int && data.level >= 0 && data.level <= 200
+        && data.region is string && data.region.size() >= 1 && data.region.size() <= 16 && data.region.matches('^[A-Z0-9_]{1,16}$')
+        && data.createAtUnix is int && data.createAtUnix >= 0 && data.createAtUnix <= 2147483647
+        && data.creationDateAvailable is bool
+        && ((data.creationDateAvailable == false && data.createAtUnix == 0) || (data.creationDateAvailable == true && data.createAtUnix >= 1501545600))
+        && data.providerName is string && data.providerName.size() >= 1 && data.providerName.size() <= 64
+        && data.note is string && data.note.size() <= 200
+        && data.savedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Private owner-only user profiles (PII email strictly restricted to owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && incoming().keys().hasAll(['uid', 'displayName', 'email', 'photoURL', 'preferredLang', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'preferredLang', 'createdAt', 'updatedAt'])
+        && isValidUserProfile(incoming(), userId)
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && (incoming().email == existing().email || incoming().email == request.auth.token.email)
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'preferredLang', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['preferredLang', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'updatedAt'])
+        );
+      allow delete: if false;
+
+      // Subcollection: Lookup history checks
+      match /checks/{checkId} {
+        allow get: if isValidId(userId) && isValidId(checkId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(checkId)
+          && incoming().keys().hasAll(['ownerId', 'playerUid', 'nickname', 'level', 'region', 'createAtUnix', 'creationDateAvailable', 'providerName', 'checkedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'playerUid', 'nickname', 'level', 'region', 'createAtUnix', 'creationDateAvailable', 'providerName', 'checkedAt'])
+          && isValidAccountCheck(incoming(), userId)
+          && incoming().checkedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(checkId) && existing().ownerId == request.auth.uid;
+      }
+
+      // Subcollection: Pinned / saved Free Fire accounts
+      match /savedAccounts/{playerUid} {
+        allow get: if isValidId(userId) && isValidPlayerUid(playerUid) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidPlayerUid(playerUid)
+          && incoming().keys().hasAll(['ownerId', 'playerUid', 'nickname', 'level', 'region', 'createAtUnix', 'creationDateAvailable', 'providerName', 'note', 'savedAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'playerUid', 'nickname', 'level', 'region', 'createAtUnix', 'creationDateAvailable', 'providerName', 'note', 'savedAt', 'updatedAt'])
+          && isValidSavedAccount(incoming(), userId, playerUid)
+          && incoming().savedAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidPlayerUid(playerUid)
+          && isValidSavedAccount(incoming(), userId, playerUid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().playerUid == existing().playerUid
+          && incoming().savedAt == existing().savedAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['note', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['nickname', 'level', 'region', 'createAtUnix', 'creationDateAvailable', 'providerName', 'updatedAt'])
+          );
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidPlayerUid(playerUid) && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

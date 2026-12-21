@@ -1,0 +1,6 @@
+{
+  "name": "KARIZMA FF CHECKER",
+  "description": "Standalone Free Fire account age checker built with a black and neon purple cyberpunk interface, verified API lookup integration, English and Arabic RTL support, Google Sign-in, and Firestore history.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
